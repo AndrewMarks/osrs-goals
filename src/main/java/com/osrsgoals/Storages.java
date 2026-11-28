@@ -26,6 +26,17 @@ final class Storages
 		seen.put(kind, value);
 	}
 
+	/** Items that are only ever gained, such as the collection log: a new list adds to what was seen this session and
+	 * never replaces it, so a filtered search can't stand in for the whole log. */
+	@SuppressWarnings("unchecked")
+	synchronized void added(String kind, Map<Integer, Integer> items)
+	{
+		Object old = seen.get(kind);
+		Map<Integer, Integer> all = old instanceof Map ? new LinkedHashMap<>((Map<Integer, Integer>) old) : new LinkedHashMap<>();
+		all.putAll(items);
+		seen.put(kind, all);
+	}
+
 	synchronized void wanted(String kind)
 	{
 		wanted.add(kind);

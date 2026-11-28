@@ -79,7 +79,7 @@ public interface OsrsGoalsConfig extends Config
 	}
 
 	@ConfigItem(keyName = "sendLog", name = "My collection log", section = SENDS, position = 12,
-		description = "Every item you've logged, when you press the OSRS Goals button at the top of your collection log")
+		description = "Every item you've logged, when you open your collection log and press its Search")
 	default boolean sendLog()
 	{
 		return true;

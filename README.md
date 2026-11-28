@@ -25,8 +25,9 @@ share exported RuneLite profiles, and if a link gets out, press New links on you
   minigame points; at login, every hour and when you press Update in the panel.
 - **My bank and gear**: your bank, seed vault and potion storage when you close them; gear, inventory, rune pouch and
   quiver at login, every hour and on Update. Each goes only when it changed, at most once a minute.
-- **My collection log**: every item you've logged, when you press the OSRS Goals button at the top of your collection
-  log (it reads the whole log, as WikiSync's button does).
+- **My collection log**: every item you've logged, when you open your collection log and press its own Search (the
+  game then lists the whole log; another plugin's sync button that presses it counts too). The plugin never presses
+  anything for you.
 - **My kills, drops and best times**: kill counts and best times as RuneLite's Chat Commands plugin keeps them (from the
   chat, the Boss Kill Log and the Adventure Log; it's on unless you turned it off), at login, every hour, on Update and
   when you close those logs; and every drop, every hour.

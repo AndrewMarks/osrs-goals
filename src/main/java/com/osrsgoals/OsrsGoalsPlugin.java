@@ -51,7 +51,6 @@ import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.ScriptPreFired;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.VarbitChanged;
@@ -62,13 +61,7 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.FontID;
-import net.runelite.api.widgets.JavaScriptCallback;
 import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetPositionMode;
-import net.runelite.api.widgets.WidgetTextAlignment;
-import net.runelite.api.widgets.WidgetType;
-import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.chat.ChatColorType;
 import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
@@ -198,7 +191,7 @@ public class OsrsGoalsPlugin extends Plugin
 	private final ArrayDeque<long[]> recentItems = new ArrayDeque<>();  // [id, ms] of drops, to name log items
 	private static final int WARM_UP = 16;
 	private final LogItems.Pending pendingLogs = new LogItems.Pending();
-	private final LogSync logSync = new LogSync();                      // the collection log, read on the player's click
+	private final LogSync logSync = new LogSync();                      // the collection log, read on the player's own Search
 	private volatile Outbox outbox = new Outbox();                      // deaths, trades and GE offers waiting to go
 	private boolean outboxDirty;
 	private long outboxKept;
@@ -211,10 +204,7 @@ public class OsrsGoalsPlugin extends Plugin
 	private boolean tradeClosing;
 	private boolean bankDirty;                                          // client thread: the bank changed since kept
 	private final List<Object[]> geReplay = new ArrayList<>();          // client thread: offers seen before the account is known
-	private final List<Widget> logButton = new ArrayList<>();           // client thread: our button in the log
-	private static final int LOG_SETUP = 7797;                          // the game's collection log setup script
 	private static final int LOG_ITEM = 4100;                           // lists one obtained item while searching
-	private static final int LOG_REDRAW = 2240;                         // back to the log's normal view
 	private boolean potionsDue;                                         // client thread: read potion storage next tick
 	private Set<Integer> potionVars;                                    // the variables the potion store shows
 	private static final int[] POUCH_TYPES = {VarbitID.RUNE_POUCH_TYPE_1, VarbitID.RUNE_POUCH_TYPE_2,
@@ -738,7 +728,6 @@ public class OsrsGoalsPlugin extends Plugin
 		recentItems.clear();
 		pendingLogs.clear();
 		logSync.stop();
-		clientThread.invoke(this::hideLogButton);
 		overlayManager.remove(strip);
 		strip.removeMenuEntry(MenuAction.RUNELITE_OVERLAY, "Clear", "focus");
 		strip.show(null);
@@ -928,7 +917,7 @@ public class OsrsGoalsPlugin extends Plugin
 		{
 			potionsDue = true;                            // read next client tick: no script may run inside a script
 		}
-		if (event.getScriptId() == LOG_ITEM && logSync.reading() && event.getScriptEvent() != null
+		if (event.getScriptId() == LOG_ITEM && readingLog() && event.getScriptEvent() != null      // the player pressed Search
 			&& client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) == 0)   // never someone else's log
 		{
 			Object[] args = event.getScriptEvent().getArguments();
@@ -1238,100 +1227,6 @@ public class OsrsGoalsPlugin extends Plugin
 		return config.connect() && config.sendLog() && player != null;
 	}
 
-	@Subscribe
-	public void onScriptPostFired(ScriptPostFired event)
-	{
-		if (event.getScriptId() == LOG_SETUP && readingLog())
-		{
-			clientThread.invokeLater(this::addLogButton);     // after the log is built, and after other plugins' buttons
-		}
-	}
-
-	/** A small button in the collection log, left of where WikiSync puts its own: pressing it reads the whole log (as
-	 * WikiSync's does). Never in someone else's house, and only with this account's own link. */
-	private void addLogButton()
-	{
-		hideLogButton();
-		Widget parent = client.getWidget(InterfaceID.Collection.UNIVERSE);
-		Widget search = client.getWidget(InterfaceID.Collection.SEARCH_TOGGLE);
-		if (!readingLog() || parent == null || search == null || client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) == 1
-			|| SendGate.linkToSend(last, lastLink, config.link(), player) == null)
-		{
-			return;
-		}
-		List<int[]> taken = new ArrayList<>();                 // other plugins' buttons there (WikiSync, Temple)
-		for (Widget c : parent.getChildren() == null ? new Widget[0] : parent.getChildren())
-		{
-			if (c != null && !c.isHidden() && !logButton.contains(c) && c.getXPositionMode() == WidgetPositionMode.ABSOLUTE_RIGHT)
-			{
-				taken.add(new int[]{c.getOriginalX(), c.getOriginalWidth()});
-			}
-		}
-		int w = 60;
-		int h = search.getOriginalHeight();
-		int x = LogSync.buttonX(taken);
-		int y = search.getOriginalY();
-		Widget back = parent.createChild(-1, WidgetType.GRAPHIC).setSpriteId(SpriteID.TRADEBACKING);
-		Widget edge = parent.createChild(-1, WidgetType.RECTANGLE).setFilled(false).setTextColor(0x0E0E0C);
-		Widget text = parent.createChild(-1, WidgetType.TEXT).setText("OSRS Goals").setTextColor(0xD6D6D6)
-			.setFontId(FontID.PLAIN_11).setTextShadowed(true).setXTextAlignment(WidgetTextAlignment.CENTER)
-			.setYTextAlignment(WidgetTextAlignment.CENTER);
-		for (Widget part : new Widget[]{back, edge, text})
-		{
-			part.setPos(x, y).setSize(w, h).setXPositionMode(WidgetPositionMode.ABSOLUTE_RIGHT)
-				.setYPositionMode(search.getYPositionMode());
-			part.revalidate();
-			logButton.add(part);
-		}
-		text.setHasListener(true);
-		text.setOnMouseOverListener((JavaScriptCallback) ev ->
-		{
-			back.setSpriteId(SpriteID.TRADEBACKING_DARK);
-			text.setTextColor(0xFFFFFF);
-		});
-		text.setOnMouseLeaveListener((JavaScriptCallback) ev ->
-		{
-			back.setSpriteId(SpriteID.TRADEBACKING);
-			text.setTextColor(0xD6D6D6);
-		});
-		text.setAction(0, "Send your collection log to OSRS Goals");
-		text.setOnOpListener((JavaScriptCallback) ev -> readLog());
-		Widget box = client.getWidget(InterfaceID.Collection.INFINITY);  // the log's drag bar stops short of our button
-		Widget bar = box == null || box.getChildren() == null || box.getChildren().length == 0 ? null : box.getChildren()[0];
-		if (bar != null)
-		{
-			int room = box.getWidth() - (x + w) - bar.getOriginalX() - 2;
-			if (room > 0 && bar.getOriginalWidth() > room)
-			{
-				bar.setOriginalWidth(room);
-				bar.revalidate();
-			}
-		}
-		parent.revalidate();
-	}
-
-	private void hideLogButton()
-	{
-		for (Widget part : logButton)
-		{
-			part.setHidden(true);                             // only ours: other plugins' buttons stay
-		}
-		logButton.clear();
-	}
-
-	/** The player's click: the log's own Search lists every obtained item (the game's script 4100), then back to the log. */
-	private void readLog()
-	{
-		if (!readingLog())
-		{
-			return;
-		}
-		logSync.start(client.getTickCount());
-		client.menuAction(-1, InterfaceID.Collection.SEARCH_TOGGLE, MenuAction.CC_OP, 1, -1, "Search", null);
-		client.runScript(LOG_REDRAW);
-		chat.add("reading your collection log to send it");
-	}
-
 	/** Whether kill counts are read for sending: Connect and "My kills, drops and best times" on, logged in. */
 	private boolean readingKills()
 	{
@@ -1551,16 +1446,6 @@ public class OsrsGoalsPlugin extends Plugin
 			updateStrip();
 			return;
 		}
-		if (OsrsGoalsConfig.GROUP.equals(event.getGroup()) && ("connect".equals(event.getKey()) || "sendLog".equals(event.getKey())))
-		{
-			clientThread.invoke(() ->
-			{
-				if (!readingLog())
-				{
-					hideLogButton();                              // switched off with the log open
-				}
-			});
-		}
 		if (OsrsGoalsConfig.GROUP.equals(event.getGroup()) && "link".equals(event.getKey()))
 		{
 			storages.newLink();                               // a new link gets the bank, storages, gear and log once
@@ -1729,9 +1614,10 @@ public class OsrsGoalsPlugin extends Plugin
 		}
 		moneyTick();
 		Map<Integer, Integer> logItems = logSync.due(client.getTickCount());
-		if (logItems != null && !logItems.isEmpty() && readingLog())
+		if (logItems != null && !logItems.isEmpty() && readingLog()
+			&& SendGate.linkToSend(last, lastLink, config.link(), player) != null)   // this account's own link
 		{
-			storages.saw("collection_log", logItems);
+			storages.added("collection_log", logItems);         // a filtered search only adds
 			storages.wanted("collection_log");
 			chat.add("read your collection log: " + logItems.size() + " items");
 		}

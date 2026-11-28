@@ -124,4 +124,26 @@ public class StoragesTest
 		s.newLink();
 		assertEquals(Map.of("gear", A), s.due(T + 1_000));                    // the real link has never had it
 	}
+
+	@Test
+	public void aFilteredSearchAddsToTheLogNeverReplacesIt()
+	{
+		Storages s = new Storages();
+		s.added("collection_log", Map.of(11920, 1, 12002, 3));               // the whole log, not sent yet
+		s.added("collection_log", Map.of(12002, 4));                         // then a filtered search
+		s.wanted("collection_log");
+		assertEquals(Map.of("collection_log", Map.of(11920, 1, 12002, 4)), s.due(T));
+	}
+
+	@Test
+	public void aFilteredSearchWithNothingNewSendsNothing()
+	{
+		Storages s = new Storages();
+		s.added("collection_log", Map.of(11920, 1, 12002, 3));
+		s.wanted("collection_log");
+		s.kept("collection_log", s.due(T).get("collection_log"));
+		s.added("collection_log", Map.of(12002, 3));
+		s.wanted("collection_log");
+		assertTrue(s.due(T + 120_000).isEmpty());
+	}
 }
