@@ -1,0 +1,19 @@
+.gradle
+build
+.idea/
+.project
+.settings/
+.classpath
+nbactions.xml
+nb-configuration.xml
+nbproject/
+*.class
+
+# Local only: handoff notes, design notes and real player data. Never public.
+HANDOFF.md
+handoff/
+PRODUCT.md
+DESIGN.md
+.impeccable/
+.worktrees/
+.superpowers/
